@@ -14,11 +14,13 @@
   [hidden]{display:none !important}
   body{margin:0;font-family:'Sarabun',sans-serif;background:var(--bg);color:var(--text)}
   header{background:var(--primary);color:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-  header h1{margin:0;font-size:1.5rem}
+  header h1{margin:0;font-size:1.5rem;user-select:none;touch-action:manipulation;transition:transform .12s}
+  header h1:active{transform:scale(.96)}
   nav{display:flex;gap:8px;flex-wrap:wrap}
   button{font-family:inherit;font-size:1rem;border:0;border-radius:10px;padding:8px 14px;cursor:pointer;background:#e3eef8;color:var(--text)}
   button:hover{filter:brightness(.95)}
   button.primary{background:var(--primary-dark);color:#fff}
+  button.danger{background:var(--bad);color:#fff}
   button.big{font-size:1.2rem;padding:12px 28px}
   header button{background:rgba(255,255,255,.25);color:#fff}
   main{max-width:1000px;margin:20px auto;padding:0 14px}
@@ -61,8 +63,8 @@
   tr:nth-child(2) td:first-child::before{content:"🥈 "}
   tr:nth-child(3) td:first-child::before{content:"🥉 "}
   .win{font-size:1.4rem;color:var(--ok);font-weight:700}
-  dialog{border:0;border-radius:16px;padding:22px;width:min(92vw,520px)}
-  dialog::backdrop{background:rgba(0,0,0,.35)}
+  dialog{border:0;border-radius:16px;padding:22px;width:min(92vw,520px);box-shadow:0 12px 36px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(0,0,0,.4)}
   .small{font-size:.9rem;color:var(--muted)}
   .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 </style>
@@ -70,7 +72,7 @@
 <body>
 
 <header>
-  <h1 id="appTitle" style="user-select:none">🧩 เกมต่อจิ๊กซอว์</h1>
+  <h1 id="appTitle">🧩 เกมต่อจิ๊กซอว์</h1>
   <nav>
     <button data-go="setup">เล่นใหม่</button>
     <button data-go="board">🏆 ตารางคะแนน</button>
@@ -298,7 +300,7 @@ async function sql(query, params = []){
   return out;
 }
 
-// สร้างตารางถ้ายังไม่มี (ดูคำอธิบายแต่ละคอลัมน์ใน schema.sql)
+// สร้างตารางถ้ายังไม่มี
 async function initTables(){
   await sql(`CREATE TABLE IF NOT EXISTS results (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -388,7 +390,7 @@ function cropToSquare(img){
   c.width = c.height = IMG_SIZE;
   const s = Math.min(img.width, img.height);
   c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, IMG_SIZE, IMG_SIZE);
-  return c.toDataURL('image/jpeg', 0.8);   // ข้อความ base64 ขนาดเล็ก ส่งเข้าฐานข้อมูลได้
+  return c.toDataURL('image/jpeg', 0.8);
 }
 
 function loadImageFile(file){
@@ -456,10 +458,10 @@ class Puzzle {
   paintAll(){ this.tiles.forEach((_, p) => this.paint(p)); }
   click(pos){
     if (!this.enabled) return;
-    if (this.sel < 0){ this.sel = pos; this.paint(pos); return; }   // เลือกชิ้นแรก
+    if (this.sel < 0){ this.sel = pos; this.paint(pos); return; }
     const a = this.sel; this.sel = -1;
     if (a !== pos){
-      [this.order[a], this.order[pos]] = [this.order[pos], this.order[a]];  // สลับ
+      [this.order[a], this.order[pos]] = [this.order[pos], this.order[a]];
       this.moves++;
     }
     this.paint(a); this.paint(pos);
@@ -491,7 +493,6 @@ const timer = {
   }
 };
 
-// นับถอยหลังจนถึงเวลา untilMs (epoch ms)
 function countdown(untilMs){
   return new Promise(resolve => {
     const ov = $('countdown'); ov.hidden = false;
@@ -515,18 +516,28 @@ function poll(fn, ms = 1500){
 }
 function stopPoll(){ clearInterval(state.pollId); state.pollId = null; }
 
+let giveUpConfirmTimer = null;
+function resetGiveUpBtn(){
+  clearTimeout(giveUpConfirmTimer);
+  giveUpConfirmTimer = null;
+  $('btnGiveUp').textContent = 'ยอมแพ้';
+  $('btnGiveUp').classList.remove('danger');
+}
+
 function leaveGame(){
   stopPoll();
   if (timer.id) timer.stop();
   if (state.puzzle) state.puzzle.enabled = false;
   $('countdown').hidden = true;
   state.onMove = null;
+  resetGiveUpBtn();
 }
 
 /* =====================================================================
    ส่วนที่ 7 : เล่น 1 รอบ (ใช้ร่วมกันทุกโหมด)
    ===================================================================== */
 async function playRound(name, order, startAt, onDone){
+  resetGiveUpBtn();
   show('game');
   $('gPlayer').textContent = name;
   $('gMoves').textContent = 0;
@@ -558,7 +569,7 @@ function startSolo(name){
   });
 }
 
-/* ---------- โหมด 2 : ผลัดกันเล่นบนเครื่องเดียว (ใช้ภาพสลับชุดเดียวกัน) ---------- */
+/* ---------- โหมด 2 : ผลัดกันเล่นบนเครื่องเดียว ---------- */
 function startTurn(names){
   $('oppBox').hidden = true;
   const order = shuffle(state.n ** 2);
@@ -609,7 +620,7 @@ async function hostRoom(name){
         [code, state.n ** 2, state.image, JSON.stringify(order), name, Date.now()]);
       break;
     } catch (e){
-      if (i >= 4 || !/UNIQUE|constraint/i.test(e.message)) throw e;   // รหัสซ้ำ → สุ่มใหม่
+      if (i >= 4 || !/UNIQUE|constraint/i.test(e.message)) throw e;
     }
   }
   state.room = { code, order, role: 'host', me: name, opp: null };
@@ -628,7 +639,7 @@ async function hostRoom(name){
 }
 
 async function hostStart(){
-  const startedAt = Date.now() + 4000;    // ให้เวลาอีกฝั่งเห็นสถานะก่อนเริ่มจริง
+  const startedAt = Date.now() + 4000;
   await sql(`UPDATE rooms SET status = 'playing', started_at = ? WHERE code = ?`, [startedAt, state.room.code]);
   beginOnline(startedAt);
 }
@@ -654,7 +665,6 @@ async function joinRoom(name, code){
   });
 }
 
-// ส่งความคืบหน้าแบบไม่ยิงคำขอซ้อนกัน (ส่งค่าล่าสุดเสมอ)
 function makeSender(fn){
   let busy = false, next = null;
   const send = async v => {
@@ -670,7 +680,7 @@ function makeSender(fn){
 function beginOnline(startedAt){
   stopPoll();
   const R = state.room;
-  const me = R.role, opp = me === 'host' ? 'guest' : 'host';   // ใช้ได้แค่ 2 ค่านี้เท่านั้น
+  const me = R.role, opp = me === 'host' ? 'guest' : 'host';
   R.myTime = null; R.oppTime = null;
   $('oppBox').hidden = false;
   $('oppName').textContent = R.opp;
@@ -681,7 +691,6 @@ function beginOnline(startedAt){
     sql(`UPDATE rooms SET ${me}_progress = ? WHERE code = ?`, [p, R.code]));
   state.onMove = p => sendProgress(p.progress());
 
-  // อ่านสถานะคู่แข่งทุก 1.5 วินาที
   poll(async () => {
     const [r] = await sql(`SELECT ${opp}_progress AS p, ${opp}_time AS t FROM rooms WHERE code = ?`, [R.code]);
     if (!r) return;
@@ -782,6 +791,13 @@ $('btnLeave').onclick = () => { leaveGame(); show('setup'); };
 $('chkHint').onchange = e => state.puzzle?.setHint(e.target.checked);
 
 $('btnGiveUp').onclick = async () => {
+  if (!giveUpConfirmTimer){
+    $('btnGiveUp').textContent = 'กดอีกครั้งเพื่อยอมแพ้';
+    $('btnGiveUp').classList.add('danger');
+    giveUpConfirmTimer = setTimeout(resetGiveUpBtn, 3000);
+    return;
+  }
+  resetGiveUpBtn();
   if (state.mode === 'online' && state.room){
     const R = state.room;
     R.myTime = -1;
@@ -803,13 +819,31 @@ $('boardPieces').onchange = loadBoard;
 
 // ----- กล่องตั้งค่าฐานข้อมูล และวิธีเปิดแบบลับ -----
 function openDbDialog(){
-  if ($('dlgDb').open) return;
-  $('dbUrl').value = DB.url; $('dbToken').value = DB.token; $('dbMsg').textContent = '';
-  $('dlgDb').showModal();
+  const dlg = $('dlgDb');
+  if (dlg.open) return;
+  $('dbUrl').value = DB.url;
+  $('dbToken').value = DB.token;
+  $('dbMsg').textContent = '';
+  try {
+    dlg.showModal();
+  } catch {
+    dlg.setAttribute('open', '');
+  }
 }
+
+function closeDbDialog(){
+  const dlg = $('dlgDb');
+  try {
+    if (dlg.open) dlg.close();
+    else dlg.removeAttribute('open');
+  } catch {
+    dlg.removeAttribute('open');
+  }
+}
+
 $('btnDb').onclick = openDbDialog;
 
-// วิธีลับ 1: แตะ/คลิกที่ชื่อเกม "🧩 เกมต่อจิ๊กซอว์" ติดกัน 5 ครั้งภายใน 2 วินาที (ใช้ได้ทั้งมือถือและคอม)
+// วิธีลับ 1: แตะ/คลิกที่ชื่อเกม "🧩 เกมต่อจิ๊กซอว์" ติดกัน 5 ครั้งภายใน 3 วินาที
 let titleTapCount = 0, titleTapTimer = null;
 $('appTitle').addEventListener('click', () => {
   titleTapCount++;
@@ -819,26 +853,54 @@ $('appTitle').addEventListener('click', () => {
     openDbDialog();
     return;
   }
-  titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 2000);
+  titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 3000);
 });
 
-// วิธีลับ 2: กดคีย์ลัด Ctrl+Shift+D (หรือ Cmd+Shift+D) หรือพิมพ์คำว่า "turso" นอกช่องกรอกข้อความ
+// วิธีลับ 2: กดคีย์ลัด Ctrl+Shift+D / Alt+D หรือพิมพ์คำว่า "turso" (รองรับแป้นพิมพ์ภาษาไทย "ะีพหน" ด้วย)
 let secretBuf = '';
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd'){
+  if (((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') ||
+      (e.altKey && e.key.toLowerCase() === 'd')){
     e.preventDefault();
     openDbDialog();
     return;
   }
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-  if (e.key.length === 1){
+  if (e.key && e.key.length === 1){
     secretBuf = (secretBuf + e.key.toLowerCase()).slice(-5);
-    if (secretBuf === 'turso'){
+    if (secretBuf === 'turso' || secretBuf === 'ะีพหน'){
       secretBuf = '';
       openDbDialog();
     }
   }
 });
 
-$('btnDbClose').onclick = () => $('dlgDb').close();
-// ... existing code ... -->
+$('btnDbClose').onclick = closeDbDialog;
+$('btnDbClear').onclick = () => {
+  DB.url = DB.token = '';
+  localStorage.removeItem('turso_url'); localStorage.removeItem('turso_token');
+  updateDbStatus(); refreshSetupForm(); closeDbDialog();
+};
+$('btnDbSave').onclick = async () => {
+  DB.url = $('dbUrl').value.trim(); DB.token = $('dbToken').value.trim();
+  $('dbMsg').style.color = 'var(--muted)'; $('dbMsg').textContent = 'กำลังทดสอบการเชื่อมต่อ...';
+  try {
+    await initTables();
+    localStorage.setItem('turso_url', DB.url); localStorage.setItem('turso_token', DB.token);
+    $('dbMsg').style.color = 'var(--ok)'; $('dbMsg').textContent = '✅ เชื่อมต่อสำเร็จและสร้างตารางเรียบร้อย';
+  } catch (e){
+    DB.url = localStorage.getItem('turso_url') || ''; DB.token = localStorage.getItem('turso_token') || '';
+    $('dbMsg').style.color = 'var(--bad)'; $('dbMsg').textContent = '❌ เชื่อมต่อไม่ได้: ' + e.message;
+  }
+  updateDbStatus(); refreshSetupForm();
+};
+
+// ----- เริ่มต้นโปรแกรม -----
+$('preview').src = defaultImage();
+updateDbStatus();
+refreshSetupForm();
+if (DB.ready) initTables().catch(e => console.warn('เชื่อม Turso ไม่ได้:', e.message));
+if (location.hash === '#turso' || location.search.includes('turso')) openDbDialog();
+</script>
+</body>
+</html>
