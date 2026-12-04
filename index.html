@@ -70,7 +70,7 @@
 <body>
 
 <header>
-  <h1>🧩 เกมต่อจิ๊กซอว์</h1>
+  <h1 id="appTitle" style="user-select:none">🧩 เกมต่อจิ๊กซอว์</h1>
   <nav>
     <button data-go="setup">เล่นใหม่</button>
     <button data-go="board">🏆 ตารางคะแนน</button>
@@ -801,36 +801,44 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
 });
 $('boardPieces').onchange = loadBoard;
 
-// ----- กล่องตั้งค่าฐานข้อมูล -----
-$('btnDb').onclick = () => {
+// ----- กล่องตั้งค่าฐานข้อมูล และวิธีเปิดแบบลับ -----
+function openDbDialog(){
+  if ($('dlgDb').open) return;
   $('dbUrl').value = DB.url; $('dbToken').value = DB.token; $('dbMsg').textContent = '';
   $('dlgDb').showModal();
-};
-$('btnDbClose').onclick = () => $('dlgDb').close();
-$('btnDbClear').onclick = () => {
-  DB.url = DB.token = '';
-  localStorage.removeItem('turso_url'); localStorage.removeItem('turso_token');
-  updateDbStatus(); refreshSetupForm(); $('dlgDb').close();
-};
-$('btnDbSave').onclick = async () => {
-  DB.url = $('dbUrl').value.trim(); DB.token = $('dbToken').value.trim();
-  $('dbMsg').style.color = 'var(--muted)'; $('dbMsg').textContent = 'กำลังทดสอบการเชื่อมต่อ...';
-  try {
-    await initTables();
-    localStorage.setItem('turso_url', DB.url); localStorage.setItem('turso_token', DB.token);
-    $('dbMsg').style.color = 'var(--ok)'; $('dbMsg').textContent = '✅ เชื่อมต่อสำเร็จและสร้างตารางเรียบร้อย';
-  } catch (e){
-    DB.url = localStorage.getItem('turso_url') || ''; DB.token = localStorage.getItem('turso_token') || '';
-    $('dbMsg').style.color = 'var(--bad)'; $('dbMsg').textContent = '❌ เชื่อมต่อไม่ได้: ' + e.message;
-  }
-  updateDbStatus(); refreshSetupForm();
-};
+}
+$('btnDb').onclick = openDbDialog;
 
-// ----- เริ่มต้นโปรแกรม -----
-$('preview').src = defaultImage();
-updateDbStatus();
-refreshSetupForm();
-if (DB.ready) initTables().catch(e => console.warn('เชื่อม Turso ไม่ได้:', e.message));
-</script>
-</body>
-</html>
+// วิธีลับ 1: แตะ/คลิกที่ชื่อเกม "🧩 เกมต่อจิ๊กซอว์" ติดกัน 5 ครั้งภายใน 2 วินาที (ใช้ได้ทั้งมือถือและคอม)
+let titleTapCount = 0, titleTapTimer = null;
+$('appTitle').addEventListener('click', () => {
+  titleTapCount++;
+  clearTimeout(titleTapTimer);
+  if (titleTapCount >= 5){
+    titleTapCount = 0;
+    openDbDialog();
+    return;
+  }
+  titleTapTimer = setTimeout(() => { titleTapCount = 0; }, 2000);
+});
+
+// วิธีลับ 2: กดคีย์ลัด Ctrl+Shift+D (หรือ Cmd+Shift+D) หรือพิมพ์คำว่า "turso" นอกช่องกรอกข้อความ
+let secretBuf = '';
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd'){
+    e.preventDefault();
+    openDbDialog();
+    return;
+  }
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (e.key.length === 1){
+    secretBuf = (secretBuf + e.key.toLowerCase()).slice(-5);
+    if (secretBuf === 'turso'){
+      secretBuf = '';
+      openDbDialog();
+    }
+  }
+});
+
+$('btnDbClose').onclick = () => $('dlgDb').close();
+// ... existing code ... -->
